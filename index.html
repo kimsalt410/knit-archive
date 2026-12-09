@@ -216,6 +216,19 @@
             transform: scale(0.6);
             pointer-events: none;
         }
+
+        /* 모바일 PDF 도안 비율 유지 및 좌우 책갈피 여백 보완 */
+canvas {
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+@media (max-width: 640px) {
+  #pdf-stage, .pdf-stage, #pdf-viewer-container {
+    padding-left: 28px !important;
+    padding-right: 28px !important;
+  }
+}
     </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-butter-light selection:text-cocoa">

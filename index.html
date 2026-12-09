@@ -3471,5 +3471,154 @@ canvas {
   });
 })();
 </script>
+<style>
+/* 1. 모바일 PDF 가로 폭 넓히기 (양옆 불필요한 여백 최소화) */
+@media (max-width: 640px) {
+  #pdf-stage, .pdf-stage, #pdf-viewer-container {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+  #pdf-pages {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+}
+
+/* 2. PC & 모바일 공통: 도안 비율 유지 및 확대 시 좌우 스크롤 허용 */
+#pdf-pages {
+  display: block !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+#pdf-pages canvas,
+#pdf-stage canvas,
+.pdf-stage canvas,
+#pdf-viewer-container canvas {
+  display: block !important;
+  max-width: none !important;
+  height: auto !important;
+  touch-action: pan-x pan-y !important;
+}
+</style>
+<script>
+(function () {
+  function getZoomPercent() {
+    const zoomEl = document.querySelector('#pdf-zoom-label, #zoom-level, [data-zoom]') ||
+      Array.from(document.querySelectorAll('span, div, button')).find(el =>
+        el.offsetParent !== null &&
+        el.children.length === 0 &&
+        /^\s*\d{2,3}%\s*$/.test(el.textContent) &&
+        el.parentElement &&
+        el.parentElement.textContent.includes('+') &&
+        el.parentElement.textContent.includes('-')
+      );
+    if (!zoomEl) return 100;
+    const num = parseInt(zoomEl.textContent.replace(/[^0-9]/g, ''), 10);
+    return (num >= 30 && num <= 400) ? num : 100;
+  }
+
+  function enableDesktopDragPan(box) {
+    if (!box || box.dataset.dragPanBound) return;
+    box.dataset.dragPanBound = 'true';
+    let isDown = false, startX = 0, startY = 0, scrollLeft = 0, scrollTop = 0;
+
+    box.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      isDown = true;
+      box.style.cursor = 'grabbing';
+      startX = e.pageX - box.offsetLeft;
+      startY = e.pageY - box.offsetTop;
+      scrollLeft = box.scrollLeft;
+      scrollTop = box.scrollTop;
+    });
+    window.addEventListener('mouseup', () => {
+      if (!isDown) return;
+      isDown = false;
+      box.style.cursor = '';
+    });
+    box.addEventListener('mousemove', (e) => {
+      if (!isDown) return;
+      e.preventDefault();
+      const x = e.pageX - box.offsetLeft;
+      const y = e.pageY - box.offsetTop;
+      box.scrollLeft = scrollLeft - (x - startX);
+      box.scrollTop = scrollTop - (y - startY);
+    });
+  }
+
+  function syncPdfCanvasZoom() {
+    const pct = getZoomPercent();
+    const isDesktop = window.innerWidth > 640;
+
+    document.querySelectorAll('canvas').forEach(cv => {
+      cv.style.setProperty('width', pct + '%', 'important');
+      cv.style.setProperty('max-width', 'none', 'important');
+      cv.style.setProperty('height', 'auto', 'important');
+      cv.style.setProperty('margin-left', pct > 100 ? '0' : 'auto', 'important');
+      cv.style.setProperty('margin-right', pct > 100 ? '0' : 'auto', 'important');
+
+      // PC와 모바일 모두 캔버스를 감싸는 모든 상위 박스의 가로 잘림 해제
+      let parent = cv.parentElement;
+      for (let i = 0; i < 4 && parent && parent !== document.body; i++) {
+        if (parent.id === 'pdf-stage' || parent.classList.contains('pdf-stage')) {
+          if (window.innerWidth <= 640) {
+            parent.style.setProperty('padding-left', '4px', 'important');
+            parent.style.setProperty('padding-right', '4px', 'important');
+            if (parent.parentElement) {
+              parent.parentElement.style.setProperty('padding-left', '6px', 'important');
+              parent.parentElement.style.setProperty('padding-right', '6px', 'important');
+            }
+          }
+          break;
+        }
+
+        const style = window.getComputedStyle(parent);
+        if (
+          parent.id === 'pdf-pages' ||
+          style.overflowX === 'hidden' ||
+          style.overflowY === 'auto' ||
+          style.overflowY === 'scroll' ||
+          parent.classList.contains('overflow-hidden')
+        ) {
+          parent.style.setProperty('overflow-x', (isDesktop && pct > 100) ? 'scroll' : 'auto', 'important');
+          parent.style.setProperty('-webkit-overflow-scrolling', 'touch', 'important');
+          parent.style.setProperty('touch-action', 'pan-x pan-y', 'important');
+          parent.style.setProperty('min-width', '0', 'important');
+          if (style.display === 'flex') {
+            parent.style.setProperty('display', 'block', 'important');
+          }
+          if (isDesktop) {
+            enableDesktopDragPan(parent);
+          }
+        }
+        parent = parent.parentElement;
+      }
+    });
+  }
+
+  document.addEventListener('click', () => {
+    syncPdfCanvasZoom();
+    setTimeout(syncPdfCanvasZoom, 150);
+    setTimeout(syncPdfCanvasZoom, 400);
+  });
+
+  document.addEventListener('change', () => {
+    setTimeout(syncPdfCanvasZoom, 200);
+    setTimeout(syncPdfCanvasZoom, 600);
+  });
+
+  window.addEventListener('resize', syncPdfCanvasZoom);
+
+  const observer = new MutationObserver(() => syncPdfCanvasZoom());
+  window.addEventListener('DOMContentLoaded', () => {
+    syncPdfCanvasZoom();
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+})();
+</script>
 </body>
 </html>

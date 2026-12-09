@@ -3323,5 +3323,72 @@ canvas {
             calculatePlying();
         });
     </script>
+    <style>
+/* 모바일 PDF 도안 비율 유지 및 확대 시 좌우 스크롤 허용 */
+#pdf-stage, .pdf-stage, #pdf-viewer-container, #pdf-pages {
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+  align-items: flex-start !important;
+}
+
+#pdf-stage canvas, .pdf-stage canvas, #pdf-viewer-container canvas, #pdf-pages canvas {
+  display: block !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  max-width: none !important;
+  height: auto !important;
+}
+
+@media (max-width: 640px) {
+  #pdf-stage, .pdf-stage, #pdf-viewer-container {
+    padding-left: 28px !important;
+    padding-right: 28px !important;
+  }
+}
+</style>
+<script>
+(function () {
+  function getZoomPercent() {
+    const zoomEl = document.querySelector('#pdf-zoom-label, #zoom-level, [data-zoom]') ||
+      Array.from(document.querySelectorAll('span, div, button')).find(el =>
+        el.offsetParent !== null &&
+        el.children.length === 0 &&
+        /^\s*\d{2,3}%\s*$/.test(el.textContent) &&
+        el.parentElement &&
+        el.parentElement.textContent.includes('+') &&
+        el.parentElement.textContent.includes('-')
+      );
+    if (!zoomEl) return 100;
+    const num = parseInt(zoomEl.textContent.replace(/[^0-9]/g, ''), 10);
+    return (num >= 30 && num <= 400) ? num : 100;
+  }
+
+  function syncPdfCanvasZoom() {
+    const pct = getZoomPercent();
+    document.querySelectorAll('canvas').forEach(cv => {
+      cv.style.setProperty('width', pct + '%', 'important');
+      cv.style.setProperty('max-width', 'none', 'important');
+      cv.style.setProperty('height', 'auto', 'important');
+    });
+  }
+
+  document.addEventListener('click', () => {
+    syncPdfCanvasZoom();
+    setTimeout(syncPdfCanvasZoom, 150);
+    setTimeout(syncPdfCanvasZoom, 400);
+  });
+
+  document.addEventListener('change', () => {
+    setTimeout(syncPdfCanvasZoom, 200);
+    setTimeout(syncPdfCanvasZoom, 600);
+  });
+
+  const observer = new MutationObserver(() => syncPdfCanvasZoom());
+  window.addEventListener('DOMContentLoaded', () => {
+    syncPdfCanvasZoom();
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+})();
+</script>
 </body>
 </html>

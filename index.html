@@ -3390,5 +3390,86 @@ canvas {
   });
 })();
 </script>
+<style>
+/* 모바일 PDF 도안 비율 유지 및 확대 시 좌우 스크롤 허용 */
+#pdf-stage, .pdf-stage, #pdf-viewer-container, #pdf-pages {
+  -webkit-overflow-scrolling: touch;
+}
+
+#pdf-stage canvas, .pdf-stage canvas, #pdf-viewer-container canvas, #pdf-pages canvas {
+  display: block !important;
+  max-width: none !important;
+  height: auto !important;
+  touch-action: pan-x pan-y !important;
+}
+
+@media (max-width: 640px) {
+  #pdf-stage, .pdf-stage, #pdf-viewer-container {
+    padding-left: 28px !important;
+    padding-right: 28px !important;
+  }
+}
+</style>
+<script>
+(function () {
+  function getZoomPercent() {
+    const zoomEl = document.querySelector('#pdf-zoom-label, #zoom-level, [data-zoom]') ||
+      Array.from(document.querySelectorAll('span, div, button')).find(el =>
+        el.offsetParent !== null &&
+        el.children.length === 0 &&
+        /^\s*\d{2,3}%\s*$/.test(el.textContent) &&
+        el.parentElement &&
+        el.parentElement.textContent.includes('+') &&
+        el.parentElement.textContent.includes('-')
+      );
+    if (!zoomEl) return 100;
+    const num = parseInt(zoomEl.textContent.replace(/[^0-9]/g, ''), 10);
+    return (num >= 30 && num <= 400) ? num : 100;
+  }
+
+  function syncPdfCanvasZoom() {
+    const pct = getZoomPercent();
+    document.querySelectorAll('canvas').forEach(cv => {
+      cv.style.setProperty('width', pct + '%', 'important');
+      cv.style.setProperty('max-width', 'none', 'important');
+      cv.style.setProperty('height', 'auto', 'important');
+      cv.style.setProperty('margin-left', pct > 100 ? '0' : 'auto', 'important');
+      cv.style.setProperty('margin-right', pct > 100 ? '0' : 'auto', 'important');
+
+      // 도안을 감싸는 둥근 테두리 박스의 가로 잘림(overflow: hidden) 해제 및 좌우 스크롤 허용
+      let parent = cv.parentElement;
+      for (let i = 0; i < 2 && parent && parent !== document.body; i++) {
+        const style = window.getComputedStyle(parent);
+        if (style.overflowX === 'hidden' || parent.classList.contains('overflow-hidden')) {
+          parent.style.setProperty('overflow-x', 'auto', 'important');
+          parent.style.setProperty('-webkit-overflow-scrolling', 'touch', 'important');
+          parent.style.setProperty('touch-action', 'pan-x pan-y', 'important');
+          if (style.display === 'flex') {
+            parent.style.setProperty('display', 'block', 'important');
+          }
+        }
+        parent = parent.parentElement;
+      }
+    });
+  }
+
+  document.addEventListener('click', () => {
+    syncPdfCanvasZoom();
+    setTimeout(syncPdfCanvasZoom, 150);
+    setTimeout(syncPdfCanvasZoom, 400);
+  });
+
+  document.addEventListener('change', () => {
+    setTimeout(syncPdfCanvasZoom, 200);
+    setTimeout(syncPdfCanvasZoom, 600);
+  });
+
+  const observer = new MutationObserver(() => syncPdfCanvasZoom());
+  window.addEventListener('DOMContentLoaded', () => {
+    syncPdfCanvasZoom();
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+})();
+</script>
 </body>
 </html>

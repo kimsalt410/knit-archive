@@ -1435,6 +1435,7 @@
                         pdfDbPromise = null;
                         reject(new Error('IndexedDB blocked'));
                     };
+                
                 } catch (err) {
                     pdfDbPromise = null;
                     reject(err);
@@ -3244,17 +3245,28 @@
             let dragging = false;
             let startY = 0;
             let startTop = 0;
-            let prevBodyUserSelect = '';
-            let prevScrollOverflow = '';
+            let prevTransition = '';
+            let prevScrollOverflowY = '';
+
+            const getMaxTop = () => {
+                const pat = getActivePatternMeta();
+                const h = pat?.guideHeight || bar.offsetHeight || 36;
+                const stageH = Math.max(stage.scrollHeight || 0, stage.offsetHeight || 0, 500);
+                return Math.max(40, stageH - h);
+            };
 
             const onStart = (clientY) => {
                 dragging = true;
                 startY = clientY;
-                startTop = parseFloat(bar.style.top) || 140;
-                prevBodyUserSelect = document.body.style.userSelect;
-                document.body.style.userSelect = 'none';
+                startTop = parseFloat(bar.style.top);
+                if (Number.isNaN(startTop)) startTop = 140;
+
+                prevTransition = bar.style.transition;
+                bar.style.transition = 'none';
+                document.body.classList.add('select-none');
+
                 if (scrollBox) {
-                    prevScrollOverflow = scrollBox.style.overflowY;
+                    prevScrollOverflowY = scrollBox.style.overflowY;
                     scrollBox.style.overflowY = 'hidden';
                 }
             };
@@ -3262,8 +3274,9 @@
             const onMove = (clientY, e) => {
                 if (!dragging) return;
                 if (e && typeof e.preventDefault === 'function') e.preventDefault();
+
                 const pat = getActivePatternMeta();
-                const maxTop = Math.max(40, stage.scrollHeight - (pat?.guideHeight || 36));
+                const maxTop = getMaxTop();
                 const nextTop = Math.max(0, Math.min(maxTop, Math.round(startTop + (clientY - startY))));
                 bar.style.top = `${nextTop}px`;
                 if (pat) pat.guideTop = nextTop;
@@ -3271,10 +3284,10 @@
                 if (scrollBox) {
                     const barRect = bar.getBoundingClientRect();
                     const boxRect = scrollBox.getBoundingClientRect();
-                    if (barRect.bottom > boxRect.bottom - 24) {
-                        scrollBox.scrollTop += 10;
-                    } else if (barRect.top < boxRect.top + 24) {
-                        scrollBox.scrollTop -= 10;
+                    if (barRect.bottom > boxRect.bottom - 28) {
+                        scrollBox.scrollTop += 14;
+                    } else if (barRect.top < boxRect.top + 28) {
+                        scrollBox.scrollTop -= 14;
                     }
                 }
             };
@@ -3282,18 +3295,33 @@
             const onEnd = () => {
                 if (!dragging) return;
                 dragging = false;
-                document.body.style.userSelect = prevBodyUserSelect || '';
+                bar.style.transition = prevTransition || '';
+                document.body.classList.remove('select-none');
                 if (scrollBox) {
-                    scrollBox.style.overflowY = prevScrollOverflow || '';
+                    scrollBox.style.overflowY = prevScrollOverflowY || '';
                 }
                 saveLibraryState();
             };
+
+            handle.addEventListener('pointerdown', (e) => {
+                if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+                e.preventDefault();
+                e.stopPropagation();
+                try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+                onStart(e.clientY);
+            });
+            handle.addEventListener('pointermove', (e) => {
+                if (!dragging) return;
+                onMove(e.clientY, e);
+            });
+            handle.addEventListener('pointerup', onEnd);
+            handle.addEventListener('pointercancel', onEnd);
 
             handle.addEventListener('mousedown', (e) => {
                 if (e.button !== 0) return;
                 e.preventDefault();
                 e.stopPropagation();
-                onStart(e.clientY);
+                if (!dragging) onStart(e.clientY);
             });
             window.addEventListener('mousemove', (e) => onMove(e.clientY, e), { passive: false });
             window.addEventListener('mouseup', onEnd);
@@ -3302,7 +3330,7 @@
                 if (e.touches.length > 0) {
                     e.preventDefault();
                     e.stopPropagation();
-                    onStart(e.touches[0].clientY);
+                    if (!dragging) onStart(e.touches[0].clientY);
                 }
             }, { passive: false });
             window.addEventListener('touchmove', (e) => {

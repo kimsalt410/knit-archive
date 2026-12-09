@@ -4264,5 +4264,203 @@ html, body {
   });
 })();
 </script>
+<style>
+/* 1. 문어발 트래킹 설명란(메모) 인라인 수정 호버 효과 */
+.knit-wip-memo-editable {
+  cursor: pointer !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.knit-wip-memo-editable:hover {
+  background-color: #F7F1E5 !important;
+  border-color: #2D2A26 !important;
+}
+
+/* 2. 상태 빠른 변경 옆 상태 전환 단추 스타일 */
+.knit-quick-status-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+}
+.knit-quick-status-btn {
+  padding: 4px 11px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  color: #2D2A26;
+  background-color: #FDFBF7;
+  border: 1.5px solid #2D2A26;
+  border-radius: 999px;
+  box-shadow: 1.5px 1.5px 0 #2D2A26;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+.knit-quick-status-btn:hover {
+  background-color: #F4EFE6;
+  transform: translateY(-1px);
+}
+.knit-quick-status-btn.active {
+  background-color: #F6D5C8;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 #2D2A26;
+}
+</style>
+<script>
+(function () {
+  function extractWipId(card) {
+    const trigger = card.querySelector('[onchange*="changeWipStatus"], [onclick*="openWipModal"], [onclick*="deleteWip"]');
+    if (!trigger) return null;
+    const attr = trigger.getAttribute('onchange') || trigger.getAttribute('onclick') || '';
+    const match = attr.match(/['"]([^'"]+)['"]/);
+    return match ? match[1] : null;
+  }
+
+  function saveWipMemo(wipId, newMemo) {
+    // 1) 전역 state 객체가 있는 경우 직접 반영 후 saveAll() 호출
+    try {
+      if (typeof state !== 'undefined' && state && Array.isArray(state.wips)) {
+        const target = state.wips.find(w => String(w.id) === String(wipId));
+        if (target) {
+          target.memo = newMemo;
+          if (typeof saveAll === 'function') saveAll();
+          return;
+        }
+      }
+    } catch (e) {}
+
+    // 2) localStorage 백업 동기화
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key));
+        if (parsed && Array.isArray(parsed.wips)) {
+          const target = parsed.wips.find(w => String(w.id) === String(wipId));
+          if (target) {
+            target.memo = newMemo;
+            localStorage.setItem(key, JSON.stringify(parsed));
+            break;
+          }
+        }
+      } catch (e) {}
+    }
+  }
+
+  function openInlineMemoEditor(memoBox, wipId) {
+    if (memoBox.dataset.editing === 'true') return;
+    memoBox.dataset.editing = 'true';
+
+    const rawText = (memoBox.textContent || '').replace(/^[\s✎✏️]+/, '').trim();
+    const currentMemo = rawText === '메모를 클릭해 입력하세요' ? '' : rawText;
+
+    memoBox.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex; align-items:center; gap:6px; width:100%;';
+
+    const icon = document.createElement('span');
+    icon.textContent = '✎';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = currentMemo;
+    input.placeholder = '진행 상황이나 메모를 입력하세요';
+    input.style.cssText = 'flex:1; min-width:0; padding:4px 8px; font-family:inherit; font-size:0.95rem; background:#FFFFFF; border:1.5px solid #2D2A26; border-radius:8px; outline:none;';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.textContent = '저장';
+    saveBtn.style.cssText = 'padding:4px 10px; font-family:inherit; font-size:0.85rem; background:#F6D5C8; color:#2D2A26; border:1.5px solid #2D2A26; border-radius:8px; box-shadow:1.5px 1.5px 0 #2D2A26; cursor:pointer; white-space:nowrap;';
+
+    wrap.append(icon, input, saveBtn);
+    memoBox.appendChild(wrap);
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+
+    let finished = false;
+    const commit = (shouldSave) => {
+      if (finished) return;
+      finished = true;
+      const nextVal = shouldSave ? input.value.trim() : currentMemo;
+      if (shouldSave && wipId) saveWipMemo(wipId, nextVal);
+      memoBox.dataset.editing = 'false';
+      memoBox.textContent = '✎ ' + (nextVal || '메모를 클릭해 입력하세요');
+    };
+
+    saveBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      commit(true);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        commit(false);
+      }
+    });
+    input.addEventListener('blur', () => commit(true));
+  }
+
+  function enhanceWipCards() {
+    const statusLabels = Array.from(document.querySelectorAll('span, div, label')).filter(el =>
+      el.children.length === 0 && (el.textContent || '').trim() === '상태 빠른 변경:'
+    );
+
+    statusLabels.forEach(label => {
+      const bottomRow = label.parentElement;
+      if (!bottomRow) return;
+      const card = bottomRow.parentElement;
+      if (!card) return;
+      const wipId = extractWipId(card);
+
+      // 1) 설명란(✎ 메모) 클릭 시 인라인 바로 수정 활성화
+      const memoBox = Array.from(card.querySelectorAll('div, p')).find(el =>
+        el !== card &&
+        el.children.length <= 1 &&
+        (el.textContent || '').trim().startsWith('✎')
+      );
+      if (memoBox && !memoBox.dataset.inlineBound) {
+        memoBox.dataset.inlineBound = 'true';
+        memoBox.classList.add('knit-wip-memo-editable');
+        memoBox.title = '클릭해서 메모 바로 수정';
+        memoBox.addEventListener('click', (e) => {
+          if (memoBox.dataset.editing === 'true') return;
+          e.stopPropagation();
+          openInlineMemoEditor(memoBox, wipId);
+        });
+      }
+
+      // 2) '상태 빠른 변경:' 옆에 3가지 상태 전환 단추 배치
+      const select = bottomRow.querySelector('select');
+      if (select && !bottomRow.querySelector('.knit-quick-status-group')) {
+        const btnGroup = document.createElement('div');
+        btnGroup.className = 'knit-quick-status-group';
+
+        Array.from(select.options).forEach(opt => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'knit-quick-status-btn' + (select.value === opt.value ? ' active' : '');
+          btn.textContent = opt.textContent.trim();
+          btn.addEventListener('click', () => {
+            select.value = opt.value;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+          });
+          btnGroup.appendChild(btn);
+        });
+
+        label.insertAdjacentElement('afterend', btnGroup);
+        select.style.display = 'none';
+      }
+    });
+  }
+
+  const observer = new MutationObserver(() => enhanceWipCards());
+  window.addEventListener('DOMContentLoaded', () => {
+    enhanceWipCards();
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  setTimeout(enhanceWipCards, 200);
+})();
+</script>
 </body>
 </html>

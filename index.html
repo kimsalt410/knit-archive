@@ -4462,5 +4462,225 @@ html, body {
   setTimeout(enhanceWipCards, 200);
 })();
 </script>
+<style>
+/* 1. 문어발 트래킹 설명란(메모) 인라인 수정 호버 효과 */
+.knit-wip-memo-editable {
+  cursor: pointer !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.knit-wip-memo-editable:hover {
+  background-color: #F7F1E5 !important;
+  border-color: #2D2A26 !important;
+}
+
+/* 2. 카탈로그 스타일 상태 드롭박스 (알약형 셀렉트) */
+.knit-wip-status-dropdown {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  display: inline-flex !important;
+  align-items: center;
+  padding: 4px 26px 4px 11px !important;
+  font-family: inherit !important;
+  font-size: 0.85rem !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+  color: #2D2A26 !important;
+  background-color: #F6D5C8;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='%232D2A26' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 9px center !important;
+  background-size: 10px 10px !important;
+  border: 1.5px solid #2D2A26 !important;
+  border-radius: 999px !important;
+  box-shadow: 1.5px 1.5px 0 #2D2A26 !important;
+  cursor: pointer !important;
+  outline: none !important;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+.knit-wip-status-dropdown:hover {
+  transform: translateY(-1px);
+}
+.knit-wip-status-dropdown[data-status-tone="ing"] {
+  background-color: #F6D5C8 !important;
+}
+.knit-wip-status-dropdown[data-status-tone="pause"] {
+  background-color: #EAE4D7 !important;
+}
+.knit-wip-status-dropdown[data-status-tone="fo"] {
+  background-color: #DCEAD5 !important;
+}
+</style>
+<script>
+(function () {
+  function extractWipId(card) {
+    const trigger = card.querySelector('[onchange*="changeWipStatus"], [onclick*="openWipModal"], [onclick*="deleteWip"]');
+    if (!trigger) return null;
+    const attr = trigger.getAttribute('onchange') || trigger.getAttribute('onclick') || '';
+    const match = attr.match(/['"]([^'"]+)['"]/);
+    return match ? match[1] : null;
+  }
+
+  function saveWipMemo(wipId, newMemo) {
+    try {
+      if (typeof state !== 'undefined' && state && Array.isArray(state.wips)) {
+        const target = state.wips.find(w => String(w.id) === String(wipId));
+        if (target) {
+          target.memo = newMemo;
+          if (typeof saveAll === 'function') saveAll();
+          return;
+        }
+      }
+    } catch (e) {}
+
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key));
+        if (parsed && Array.isArray(parsed.wips)) {
+          const target = parsed.wips.find(w => String(w.id) === String(wipId));
+          if (target) {
+            target.memo = newMemo;
+            localStorage.setItem(key, JSON.stringify(parsed));
+            break;
+          }
+        }
+      } catch (e) {}
+    }
+  }
+
+  function openInlineMemoEditor(memoBox, wipId) {
+    if (memoBox.dataset.editing === 'true') return;
+    memoBox.dataset.editing = 'true';
+
+    const rawText = (memoBox.textContent || '').replace(/^[\s✎✏️]+/, '').trim();
+    const currentMemo = rawText === '메모를 클릭해 입력하세요' ? '' : rawText;
+
+    memoBox.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex; align-items:center; gap:6px; width:100%;';
+
+    const icon = document.createElement('span');
+    icon.textContent = '✎';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = currentMemo;
+    input.placeholder = '진행 상황이나 메모를 입력하세요';
+    input.style.cssText = 'flex:1; min-width:0; padding:4px 8px; font-family:inherit; font-size:0.95rem; background:#FFFFFF; border:1.5px solid #2D2A26; border-radius:8px; outline:none;';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.textContent = '저장';
+    saveBtn.style.cssText = 'padding:4px 10px; font-family:inherit; font-size:0.85rem; background:#F6D5C8; color:#2D2A26; border:1.5px solid #2D2A26; border-radius:8px; box-shadow:1.5px 1.5px 0 #2D2A26; cursor:pointer; white-space:nowrap;';
+
+    wrap.append(icon, input, saveBtn);
+    memoBox.appendChild(wrap);
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+
+    let finished = false;
+    const commit = (shouldSave) => {
+      if (finished) return;
+      finished = true;
+      const nextVal = shouldSave ? input.value.trim() : currentMemo;
+      if (shouldSave && wipId) saveWipMemo(wipId, nextVal);
+      memoBox.dataset.editing = 'false';
+      memoBox.textContent = '✎ ' + (nextVal || '메모를 클릭해 입력하세요');
+    };
+
+    saveBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      commit(true);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        commit(false);
+      }
+    });
+    input.addEventListener('blur', () => commit(true));
+  }
+
+  function applyStatusTone(select) {
+    const selectedText = select.options[select.selectedIndex]?.textContent || select.value || '';
+    if (selectedText.includes('F.O') || select.value === 'fo' || select.value === 'completed') {
+      select.dataset.statusTone = 'fo';
+    } else if (selectedText.includes('멈춤') || select.value === 'pause' || select.value === 'paused') {
+      select.dataset.statusTone = 'pause';
+    } else {
+      select.dataset.statusTone = 'ing';
+    }
+  }
+
+  function enhanceWipCards() {
+    const statusSelects = Array.from(document.querySelectorAll('select[onchange*="changeWipStatus"]'));
+
+    statusSelects.forEach(select => {
+      if (select.dataset.catalogSelectApplied === 'true') return;
+
+      const bottomRow = select.parentElement;
+      const card = bottomRow?.parentElement;
+      if (!card) return;
+
+      const wipId = extractWipId(card);
+
+      // 1) 설명란(✎ 메모) 클릭 시 인라인 바로 수정 유지
+      const memoBox = Array.from(card.querySelectorAll('div, p')).find(el =>
+        el !== card &&
+        el.children.length <= 1 &&
+        (el.textContent || '').trim().startsWith('✎')
+      );
+      if (memoBox && !memoBox.dataset.inlineBound) {
+        memoBox.dataset.inlineBound = 'true';
+        memoBox.classList.add('knit-wip-memo-editable');
+        memoBox.title = '클릭해서 메모 바로 수정';
+        memoBox.addEventListener('click', (e) => {
+          if (memoBox.dataset.editing === 'true') return;
+          e.stopPropagation();
+          openInlineMemoEditor(memoBox, wipId);
+        });
+      }
+
+      // 2) 상단 상태 배지 위치로 드롭박스를 이동하고 카탈로그 스타일 적용
+      const statusBadge = Array.from(card.querySelectorAll('span, div')).find(el => {
+        if (el === card || bottomRow.contains(el)) return false;
+        if (el.children.length > 0) return false;
+        const txt = (el.textContent || '').trim();
+        return txt === '🔥 진행 중' || txt === '⏸️ 잠시 멈춤' || txt === '✨ F.O';
+      });
+
+      select.classList.add('knit-wip-status-dropdown');
+      select.dataset.catalogSelectApplied = 'true';
+      applyStatusTone(select);
+      select.addEventListener('change', () => applyStatusTone(select));
+
+      if (statusBadge && statusBadge.parentElement) {
+        statusBadge.replaceWith(select);
+      }
+
+      // 3) 하단 '상태 빠른 변경:' 영역 숨김 처리
+      if (
+        bottomRow &&
+        bottomRow !== card &&
+        !bottomRow.querySelector('input[type="range"]') &&
+        !(bottomRow.textContent || '').includes('✎')
+      ) {
+        bottomRow.style.display = 'none';
+      }
+    });
+  }
+
+  const observer = new MutationObserver(() => enhanceWipCards());
+  window.addEventListener('DOMContentLoaded', () => {
+    enhanceWipCards();
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  setTimeout(enhanceWipCards, 200);
+})();
+</script>
 </body>
 </html>

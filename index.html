@@ -217,10 +217,14 @@
             pointer-events: none;
         }
 
-        /* 모바일 PDF 도안 비율 유지 및 좌우 책갈피 여백 보완 */
+/* 모바일 PDF 도안 비율 유지 + 확대/축소 스크롤 허용 */
 canvas {
-  max-width: 100% !important;
   height: auto !important;
+}
+
+#pdf-stage, .pdf-stage, #pdf-viewer-container {
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (max-width: 640px) {

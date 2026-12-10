@@ -3207,9 +3207,10 @@
             const stage = document.getElementById('pattern-document-stage');
             if (!pat || !bar || !stage) return;
 
-            const maxTop = Math.max(40, stage.scrollHeight - (pat.guideHeight || 36));
+            const maxTop = Math.max(40, getStageContentHeight() - (pat.guideHeight || 36));
             const nextTop = Math.max(0, Math.min(maxTop, (pat.guideTop ?? 140) + deltaY));
             pat.guideTop = nextTop;
+            pat.guideRatio = maxTop > 0 ? Math.max(0, Math.min(1, nextTop / maxTop)) : 0;
             bar.style.top = `${nextTop}px`;
             saveLibraryState();
         }
@@ -3279,7 +3280,10 @@
                 const maxTop = getMaxTop();
                 const nextTop = Math.max(0, Math.min(maxTop, Math.round(startTop + (clientY - startY))));
                 bar.style.top = `${nextTop}px`;
-                if (pat) pat.guideTop = nextTop;
+                if (pat) {
+                    pat.guideTop = nextTop;
+                    pat.guideRatio = maxTop > 0 ? Math.max(0, Math.min(1, nextTop / maxTop)) : 0;
+                }
 
                 if (scrollBox) {
                     const barRect = bar.getBoundingClientRect();
@@ -3341,7 +3345,55 @@
             window.addEventListener('touchend', onEnd);
             window.addEventListener('touchcancel', onEnd);
         }
+function getStageContentHeight() {
+            const stage = document.getElementById('pattern-document-stage');
+            if (!stage) return 500;
+            return Math.max(stage.scrollHeight || 0, stage.offsetHeight || 0, 500);
+        }
 
+        function applyGuidePositionForViewport(persist = false) {
+            const pat = getActivePatternMeta();
+            const bar = document.getElementById('reading-guide-bar');
+            const stage = document.getElementById('pattern-document-stage');
+            if (!pat || !bar || !stage) return;
+
+            const h = pat.guideHeight || bar.offsetHeight || 36;
+            const stageH = getStageContentHeight();
+            const maxTop = Math.max(40, stageH - h);
+
+            let nextTop;
+            if (typeof pat.guideRatio === 'number' && !Number.isNaN(pat.guideRatio)) {
+                nextTop = Math.round(pat.guideRatio * maxTop);
+            } else {
+                nextTop = pat.guideTop ?? 140;
+                pat.guideRatio = maxTop > 0 ? Math.max(0, Math.min(1, nextTop / maxTop)) : 0;
+            }
+
+            nextTop = Math.max(0, Math.min(maxTop, nextTop));
+            pat.guideTop = nextTop;
+            bar.style.top = `${nextTop}px`;
+            if (persist) saveLibraryState();
+        }
+
+        function initGuideResizeObserver() {
+            const stage = document.getElementById('pattern-document-stage');
+            if (!stage) return;
+            let resizeTimer = null;
+            const handleResize = () => {
+                applyGuidePositionForViewport(false);
+                if (resizeTimer) clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => {
+                    applyGuidePositionForViewport(true);
+                }, 200);
+            };
+            window.addEventListener('resize', handleResize, { passive: true });
+            if (typeof ResizeObserver !== 'undefined') {
+                const ro = new ResizeObserver(() => {
+                    applyGuidePositionForViewport(false);
+                });
+                ro.observe(stage);
+            }
+        }
         function savePatternMemo() {
             const pat = getActivePatternMeta();
             const textarea = document.getElementById('pattern-memo-textarea');
@@ -3757,6 +3809,7 @@
             renderPatternLibrary();
             await loadPatternIntoViewer(state.activePatternId);
             initGuideBarDrag();
+            initGuideResizeObserver();
             renderAbbrDictionary();
             renderPlyStrands();
             calculateGauge();
